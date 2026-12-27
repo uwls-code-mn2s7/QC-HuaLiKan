@@ -20,7 +20,6 @@
   }
   .app{max-width:1440px;margin:0 auto;padding:24px 24px 70px;}
 
-  /* ---------- 顶部 ---------- */
   .topbar{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:20px;flex-wrap:wrap;}
   .brand{display:flex;align-items:center;gap:14px;}
   .logo{
@@ -43,7 +42,6 @@
   .btn.primary:hover{filter:brightness(1.12);}
   .btn.tiny{padding:5px 10px;font-size:12px;border-radius:7px;}
 
-  /* ---------- 编辑器 ---------- */
   .editors{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
   @media(max-width:900px){.editors{grid-template-columns:1fr;}}
   .editor-card{
@@ -71,13 +69,11 @@
   textarea::-webkit-scrollbar-thumb{background:#2a3342;border-radius:6px;}
   textarea::-webkit-scrollbar-thumb:hover{background:#3a4a63;}
 
-  /* ---------- 选项 ---------- */
   .options{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px;padding:0 2px;}
   .opt{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);cursor:pointer;user-select:none;}
   .opt input{accent-color:var(--accent);width:15px;height:15px;cursor:pointer;}
   .opt:hover{color:var(--text);}
 
-  /* ---------- 结果 ---------- */
   .result{margin-top:22px;display:none;}
   .result.show{display:block;animation:fadeUp .4s ease;}
   @keyframes fadeUp{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:none;}}
@@ -116,7 +112,6 @@
   .metric .bar i{display:block;height:100%;border-radius:3px;
     background:linear-gradient(90deg,#4d9fff,#7c5cff);width:0;transition:width .9s cubic-bezier(.22,1,.36,1);}
 
-  /* ---------- Diff ---------- */
   .diff-card{margin-top:16px;background:var(--panel);border:1px solid var(--border);border-radius:14px;overflow:hidden;}
   .diff-head{
     display:flex;align-items:center;gap:14px;padding:11px 16px;
@@ -200,7 +195,8 @@
     <label class="opt"><input type="checkbox" id="optIdent"> 归一化标识符（检测重命名抄袭）</label>
   </div>
 
-  <section class="result" id="result">
+  <!-- 初始就加上 show，让提示框可见 -->
+  <section class="result show" id="result">
     <div class="hint" id="hint">请在两份代码框中填入内容后点击「开始检测」</div>
 
     <div id="content" style="display:none">
@@ -268,10 +264,6 @@
 (function(){
   'use strict';
 
-  /* ============================================================
-   *  0. 常量与工具
-   * ============================================================ */
-
   const KEYWORDS = new Set((
     'if else for while do switch case default break continue return ' +
     'function def class import from export const let var int float double char void ' +
@@ -280,19 +272,19 @@
     'true false null none nil print println include define sizeof typeof instanceof extends implements interface ' +
     'abstract package func fn mut impl trait pub use mod match where type end then begin elif pass del global ' +
     'nonlocal assert goto extern register volatile unsigned signed long short bool boolean string dict list tuple ' +
-    'range len del'
+    'range len'
   ).split(/\s+/));
 
   const TOKEN_RE = new RegExp(
-    '0[xX][0-9a-fA-F]+' +            // 十六进制
-    '|\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?' + // 数字
-    '|"(?:\\\\.|[^"\\\\\\n])*"' +      // 双引号字符串
-    "|'(?:\\\\.|[^'\\\\\\n])*'" +      // 单引号字符串
-    '|`(?:\\\\.|[^`\\\\])*`' +          // 模板字符串
-    '|[A-Za-z_$][A-Za-z0-9_$]*' +      // 标识符
-    '|[+\\-*/%&|^~!<>=?:]+' +          // 运算符
-    '|[{}()\\[\\];,.]' +               // 标点
-    '|\\S',                            // 兜底
+    '0[xX][0-9a-fA-F]+' +
+    '|\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?' +
+    '|"(?:\\\\.|[^"\\\\\\n])*"' +
+    "|'(?:\\\\.|[^'\\\\\\n])*'" +
+    '|`(?:\\\\.|[^`\\\\])*`' +
+    '|[A-Za-z_$][A-Za-z0-9_$]*' +
+    '|[+\\-*/%&|^~!<>=?:]+' +
+    '|[{}()\\[\\];,.]' +
+    '|\\S',
     'g'
   );
 
@@ -313,20 +305,12 @@
     toast._t = setTimeout(() => t.classList.remove('show'), 1800);
   }
 
-  /* ============================================================
-   *  1. 预处理：注释剥离 / 分词 / 归一化
-   * ============================================================ */
-
-  /** 判断是否为 # 号注释型语言（Python / Ruby / Shell 等） */
   function isHashCommentLang(code){
     if (/#\s*(include|define|ifdef|ifndef|endif|pragma|undef|elif|error|line)\b/.test(code)) return false;
     if (/^#!.*\b(python|ruby|bash|sh|perl|node)\b/.test(code)) return true;
     return /(^|\n)\s*(def\s+[A-Za-z_]\w*\s*\(|class\s+[A-Za-z_]\w*\s*[\(:]|from\s+[\w.]+\s+import\s|import\s+[A-Za-z_][\w.]*\s*($|\n)|elif\s|except\s)/.test(code);
   }
 
-  /**
-   * 剥离注释（字符串感知，不会误删字符串里的 // 或 #）
-   */
   function stripComments(code, hashMode){
     let out = '';
     let i = 0;
@@ -336,6 +320,14 @@
       const c = code[i];
       const d = code[i + 1];
 
+      // HTML 注释 <!-- -->
+      if (c === '<' && code.substr(i, 4) === '<!--'){
+        i += 4;
+        while (i < n && code.substr(i, 3) !== '-->') i++;
+        i = Math.min(i + 3, n);
+        out += ' ';
+        continue;
+      }
       // 行注释 //
       if (c === '/' && d === '/'){
         while (i < n && code[i] !== '\n') i++;
@@ -349,7 +341,7 @@
         out += ' ';
         continue;
       }
-      // 三引号字符串（Python docstring 等）
+      // 三引号字符串
       if ((c === '"' && code[i+1] === '"' && code[i+2] === '"') ||
           (c === "'" && code[i+1] === "'" && code[i+2] === "'")){
         const q3 = c + c + c;
@@ -391,9 +383,6 @@
     return out;
   }
 
-  /**
-   * 分词 + 归一化
-   */
   function tokenize(src, opts){
     const out = [];
     TOKEN_RE.lastIndex = 0;
@@ -402,13 +391,9 @@
       const t = m[0];
       const c = t[0];
 
-      // 数字 → 统一占位
       if (c >= '0' && c <= '9'){ out.push('0'); continue; }
-
-      // 字符串 → 统一占位
       if (c === '"' || c === "'" || c === '`'){ out.push('""'); continue; }
 
-      // 标识符 / 关键字
       if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c === '_' || c === '$'){
         const lw = t.toLowerCase();
         if (KEYWORDS.has(lw)) out.push(lw);
@@ -421,7 +406,6 @@
     return out;
   }
 
-  /** 归一化单行（用于行级比较与 diff） */
   function normalizeLine(line, opts){
     let s = line;
     if (opts.ignoreWhitespace !== false) s = s.replace(/\s+/g, ' ').trim();
@@ -436,10 +420,6 @@
     return s;
   }
 
-  /**
-   * 统一预处理入口
-   * 返回 { lines: [{raw, norm}], tokens: string[] }
-   */
   function prepare(code, opts){
     const hashMode = isHashCommentLang(code);
     const stripped = opts.ignoreComments ? stripComments(code, hashMode) : code;
@@ -456,10 +436,6 @@
     return { lines, tokens: tokenize(stripped, opts) };
   }
 
-  /* ============================================================
-   *  2. 相似度算法
-   * ============================================================ */
-
   function hashStr(s){
     let h = 2166136261 >>> 0;
     for (let i = 0; i < s.length; i++){
@@ -469,7 +445,6 @@
     return h >>> 0;
   }
 
-  /** 生成 k-gram 指纹集合（滚动哈希） */
   function shingleSet(arr, k){
     const set = new Set();
     const n = arr.length;
@@ -494,7 +469,6 @@
     return set;
   }
 
-  /** Dice 系数 */
   function dice(a, b){
     if (a.size === 0 || b.size === 0) return 0;
     let inter = 0;
@@ -503,7 +477,6 @@
     return (2 * inter) / (a.size + b.size);
   }
 
-  /** Jaccard 系数 */
   function jaccard(a, b){
     if (a.size === 0 && b.size === 0) return 0;
     let inter = 0;
@@ -511,10 +484,6 @@
     for (const v of s) if (l.has(v)) inter++;
     return inter / (a.size + b.size - inter);
   }
-
-  /* ============================================================
-   *  3. 行级 LCS 差异
-   * ============================================================ */
 
   function lcsOps(a, b){
     const m = a.length, n = b.length;
@@ -564,7 +533,7 @@
     bodyEl.innerHTML = '';
 
     const MAX_ROWS = 1500;
-    const MAX_CELLS = 3_500_000;
+    const MAX_CELLS = 3500000;
 
     if (linesA.length > MAX_ROWS || linesB.length > MAX_ROWS ||
         linesA.length * linesB.length > MAX_CELLS){
@@ -603,10 +572,6 @@
     return { equal };
   }
 
-  /* ============================================================
-   *  4. 结果渲染
-   * ============================================================ */
-
   const RING_R = 52;
   const RING_C = 2 * Math.PI * RING_R;
 
@@ -627,6 +592,8 @@
   function pct(v){ return (v * 100).toFixed(1) + '%'; }
 
   function renderResult(res){
+    // 关键修复：显示外层结果容器
+    els.result.classList.add('show');
     els.hint.style.display = 'none';
     els.content.style.display = 'block';
 
@@ -635,7 +602,6 @@
     $('gs1').setAttribute('stop-color', t1);
     $('gs2').setAttribute('stop-color', t2);
 
-    // 环形进度
     const ring = $('ringFg');
     ring.style.strokeDasharray = RING_C;
     ring.style.strokeDashoffset = RING_C;
@@ -651,7 +617,6 @@
     $('statTag').textContent =
       `A: ${res.linesA} 行 / ${res.tokA} 词元　·　B: ${res.linesB} 行 / ${res.tokB} 词元　·　耗时 ${res.cost}ms`;
 
-    // 指标卡片
     $('mToken').textContent = pct(res.tokenDice);
     $('bToken').style.width = (res.tokenDice * 100) + '%';
 
@@ -664,79 +629,75 @@
     $('mEq').textContent = res.equalLines + ' / ' + res.totalLines;
     $('bEq').style.width = res.totalLines ? (res.equalLines / res.totalLines * 100) + '%' : '0%';
 
-    // Diff
     renderDiff(res.prepA.lines, res.prepB.lines, $('diffBody'), $('diffStat'));
   }
 
-  /* ============================================================
-   *  5. 主流程
-   * ============================================================ */
-
   function compute(){
-    const codeA = els.A.value;
-    const codeB = els.B.value;
+    try {
+      const codeA = els.A.value;
+      const codeB = els.B.value;
 
-    if (!codeA.trim() || !codeB.trim()){
-      els.content.style.display = 'none';
-      els.hint.style.display = 'block';
-      els.hint.textContent = '请在两份代码框中填入内容后再开始检测';
-      return;
+      if (!codeA.trim() || !codeB.trim()){
+        els.result.classList.add('show');
+        els.content.style.display = 'none';
+        els.hint.style.display = 'block';
+        els.hint.textContent = '请在两份代码框中填入内容后再开始检测';
+        toast('请先填入两份代码');
+        return;
+      }
+
+      const opts = {
+        ignoreComments: $('optComment').checked,
+        ignoreWhitespace: $('optSpace').checked,
+        normalizeIdents: $('optIdent').checked
+      };
+
+      const t0 = performance.now();
+
+      const prepA = prepare(codeA, opts);
+      const prepB = prepare(codeB, opts);
+
+      const tokA = prepA.tokens;
+      const tokB = prepB.tokens;
+
+      const setTokA = shingleSet(tokA, 3);
+      const setTokB = shingleSet(tokB, 3);
+      const tokenDice = dice(setTokA, setTokB);
+      const tokenJac  = jaccard(setTokA, setTokB);
+
+      const normLinesA = prepA.lines.map(x => x.norm);
+      const normLinesB = prepB.lines.map(x => x.norm);
+      const k = Math.min(3, Math.max(1, Math.min(normLinesA.length, normLinesB.length)));
+      const setLineA = shingleSet(normLinesA, k);
+      const setLineB = shingleSet(normLinesB, k);
+      const lineDice = dice(setLineA, setLineB);
+
+      const score = 0.6 * tokenDice + 0.4 * lineDice;
+      const cost = Math.round(performance.now() - t0);
+
+      let equalLines = 0;
+      const totalLines = Math.max(prepA.lines.length, prepB.lines.length);
+      if (prepA.lines.length <= 1500 && prepB.lines.length <= 1500 &&
+          prepA.lines.length * prepB.lines.length <= 3500000){
+        const ops = lcsOps(normLinesA, normLinesB);
+        equalLines = ops.filter(o => o.t === '=').length;
+      }
+
+      renderResult({
+        score, tokenDice, tokenJac, lineDice,
+        equalLines, totalLines,
+        linesA: prepA.lines.length, linesB: prepB.lines.length,
+        tokA: tokA.length, tokB: tokB.length,
+        prepA, prepB, cost
+      });
+
+      // 滚动到结果区方便查看
+      els.result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (err){
+      console.error(err);
+      toast('计算失败：' + (err && err.message ? err.message : err));
     }
-
-    const opts = {
-      ignoreComments: $('optComment').checked,
-      ignoreWhitespace: $('optSpace').checked,
-      normalizeIdents: $('optIdent').checked
-    };
-
-    const t0 = performance.now();
-
-    const prepA = prepare(codeA, opts);
-    const prepB = prepare(codeB, opts);
-
-    const tokA = prepA.tokens;
-    const tokB = prepB.tokens;
-
-    // --- 词元级 3-gram Dice ---
-    const setTokA = shingleSet(tokA, 3);
-    const setTokB = shingleSet(tokB, 3);
-    const tokenDice = dice(setTokA, setTokB);
-    const tokenJac  = jaccard(setTokA, setTokB);
-
-    // --- 行级 3-gram Dice ---
-    const normLinesA = prepA.lines.map(x => x.norm);
-    const normLinesB = prepB.lines.map(x => x.norm);
-    const k = Math.min(3, Math.max(1, Math.min(normLinesA.length, normLinesB.length)));
-    const setLineA = shingleSet(normLinesA, k);
-    const setLineB = shingleSet(normLinesB, k);
-    const lineDice = dice(setLineA, setLineB);
-
-    // --- 综合得分 ---
-    const score = 0.6 * tokenDice + 0.4 * lineDice;
-
-    const cost = Math.round(performance.now() - t0);
-
-    // 先算一遍 diff 拿匹配行数（渲染时会再用一次）
-    let equalLines = 0;
-    const totalLines = Math.max(prepA.lines.length, prepB.lines.length);
-    if (prepA.lines.length <= 1500 && prepB.lines.length <= 1500 &&
-        prepA.lines.length * prepB.lines.length <= 3_500_000){
-      const ops = lcsOps(normLinesA, normLinesB);
-      equalLines = ops.filter(o => o.t === '=').length;
-    }
-
-    renderResult({
-      score, tokenDice, tokenJac, lineDice,
-      equalLines, totalLines,
-      linesA: prepA.lines.length, linesB: prepB.lines.length,
-      tokA: tokA.length, tokB: tokB.length,
-      prepA, prepB, cost
-    });
   }
-
-  /* ============================================================
-   *  6. UI 交互
-   * ============================================================ */
 
   let debounceTimer = null;
   function scheduleCompute(){
@@ -759,7 +720,6 @@
     });
   });
 
-  // 上传
   document.querySelectorAll('[data-upload]').forEach(btn => {
     btn.addEventListener('click', () => {
       const which = btn.getAttribute('data-upload');
@@ -792,7 +752,6 @@
     e.target.value = '';
   });
 
-  // 拖拽
   function bindDrop(card, ta, meta){
     ['dragenter', 'dragover'].forEach(ev => {
       card.addEventListener(ev, e => {
@@ -817,17 +776,16 @@
   bindDrop(els.cardA, els.A, els.metaA);
   bindDrop(els.cardB, els.B, els.metaB);
 
-  // 交换
   $('btnSwap').addEventListener('click', () => {
     const tmp = els.A.value;
     els.A.value = els.B.value;
     els.B.value = tmp;
     updateMeta(els.A, els.metaA);
     updateMeta(els.B, els.metaB);
+    toast('已交换 A / B');
     scheduleCompute();
   });
 
-  // 清空
   $('btnClear').addEventListener('click', () => {
     els.A.value = '';
     els.B.value = '';
@@ -836,22 +794,21 @@
     els.content.style.display = 'none';
     els.hint.style.display = 'block';
     els.hint.textContent = '请在两份代码框中填入内容后点击「开始检测」';
+    els.result.classList.add('show');
+    toast('已清空');
   });
 
-  // 检测
   $('btnRun').addEventListener('click', () => {
     clearTimeout(debounceTimer);
     compute();
   });
 
-  // 选项变化即时重算
   ['optComment', 'optSpace', 'optIdent'].forEach(id => {
     $(id).addEventListener('change', () => {
       if (els.A.value.trim() && els.B.value.trim()) compute();
     });
   });
 
-  // 快捷键 Ctrl/Cmd + Enter
   document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter'){
       e.preventDefault();
@@ -859,7 +816,6 @@
     }
   });
 
-  // Tab 键在文本框中插入缩进
   [els.A, els.B].forEach(ta => {
     ta.addEventListener('keydown', e => {
       if (e.key === 'Tab'){
@@ -871,7 +827,6 @@
     });
   });
 
-  // 初始化
   updateMeta(els.A, els.metaA);
   updateMeta(els.B, els.metaB);
 
