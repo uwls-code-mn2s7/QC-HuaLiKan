@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>代码相似度检测</title>
+<style>
+  :root{
+    --bg:#0b0e14; --panel:#12161f; --panel2:#171c27;
+    --border:#242b3a; --text:#e6edf3; --muted:#7d8899;
+    --accent:#4d9fff; --green:#2ea043; --red:#f85149; --yellow:#d29922;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0; min-height:100vh;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    background:radial-gradient(1100px 600px at 15% -10%,#16233a 0%,transparent 60%),var(--bg);
+    color:var(--text); -webkit-font-smoothing:antialiased;
+  }
+  .app{max-width:1440px;margin:0 auto;padding:24px 24px 70px;}
+
+  .topbar{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:20px;flex-wrap:wrap;}
+  .brand{display:flex;align-items:center;gap:14px;}
+  .logo{
+    width:44px;height:44px;border-radius:13px;flex:none;
+    background:linear-gradient(135deg,#4d9fff,#7c5cff);
+    display:grid;place-items:center;font-size:22px;font-weight:800;
+    box-shadow:0 6px 22px -8px #4d9fff;
+  }
+  .brand h1{margin:0;font-size:19px;letter-spacing:.3px;}
+  .brand p{margin:3px 0 0;font-size:12px;color:var(--muted);}
+  .actions{display:flex;gap:9px;flex-wrap:wrap;}
+  .btn{
+    border:1px solid var(--border);background:var(--panel2);color:var(--text);
+    padding:9px 16px;border-radius:9px;font-size:13px;cursor:pointer;
+    transition:.15s;font-family:inherit;white-space:nowrap;
+  }
+  .btn:hover{border-color:#3a4a63;background:#1c2330;}
+  .btn:active{transform:translateY(1px);}
+  .btn.primary{background:linear-gradient(135deg,#3b82f6,#6366f1);border-color:transparent;font-weight:600;box-shadow:0 6px 20px -8px #6366f1;}
+  .btn.primary:hover{filter:brightness(1.12);}
+  .btn.tiny{padding:5px 10px;font-size:12px;border-radius:7px;}
+
+  .editors{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+  @media(max-width:900px){.editors{grid-template-columns:1fr;}}
+  .editor-card{
+    background:var(--panel);border:1px solid var(--border);border-radius:14px;
+    display:flex;flex-direction:column;height:400px;overflow:hidden;transition:.2s;
+  }
+  .editor-card.drag{border-color:var(--accent);box-shadow:0 0 0 3px rgba(77,159,255,.16);}
+  .editor-head{
+    display:flex;align-items:center;gap:10px;padding:10px 14px;
+    border-bottom:1px solid var(--border);background:var(--panel2);flex:none;
+  }
+  .dot{width:9px;height:9px;border-radius:50%;flex:none;}
+  .dot.a{background:#4d9fff;box-shadow:0 0 8px #4d9fff;}
+  .dot.b{background:#7c5cff;box-shadow:0 0 8px #7c5cff;}
+  .editor-head .label{font-size:13px;font-weight:600;}
+  .editor-head .meta{margin-left:auto;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;}
+  textarea{
+    flex:1;width:100%;background:transparent;border:none;outline:none;resize:none;
+    color:var(--text);padding:14px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Courier New",monospace;
+    font-size:13px;line-height:1.65;tab-size:4;
+  }
+  textarea::placeholder{color:#4a5568;}
+  textarea::-webkit-scrollbar{width:10px;height:10px;}
+  textarea::-webkit-scrollbar-thumb{background:#2a3342;border-radius:6px;}
+  textarea::-webkit-scrollbar-thumb:hover{background:#3a4a63;}
+
+  .options{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px;padding:0 2px;}
+  .opt{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);cursor:pointer;user-select:none;}
+  .opt input{accent-color:var(--accent);width:15px;height:15px;cursor:pointer;}
+  .opt:hover{color:var(--text);}
+
+  .result{margin-top:22px;display:none;}
+  .result.show{display:block;animation:fadeUp .4s ease;}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:none;}}
+
+  .hint{
+    background:var(--panel);border:1px dashed var(--border);border-radius:14px;
+    padding:38px;text-align:center;color:var(--muted);font-size:14px;
+  }
+
+  .score-wrap{
+    display:flex;align-items:center;gap:26px;flex-wrap:wrap;
+    background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:22px 26px;
+  }
+  .score-ring{position:relative;width:132px;height:132px;flex:none;}
+  .score-ring svg{width:100%;height:100%;transform:rotate(-90deg);}
+  .ring-bg{fill:none;stroke:#1e2634;stroke-width:9;}
+  .ring-fg{fill:none;stroke:url(#grad);stroke-width:9;stroke-linecap:round;
+    transition:stroke-dashoffset .9s cubic-bezier(.22,1,.36,1);}
+  .score-num{
+    position:absolute;inset:0;display:grid;place-items:center;
+    font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;
+  }
+  .score-num small{font-size:14px;font-weight:600;color:var(--muted);margin-left:1px;}
+  .score-info h2{margin:0;font-size:21px;}
+  .score-info p{margin:7px 0 0;font-size:13.5px;color:var(--muted);max-width:560px;line-height:1.6;}
+  .score-info .tag{
+    display:inline-block;margin-top:11px;padding:4px 11px;border-radius:20px;
+    font-size:12px;border:1px solid var(--border);color:var(--muted);
+  }
+
+  .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-top:16px;}
+  .metric{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px 16px;}
+  .metric .k{font-size:12px;color:var(--muted);}
+  .metric .v{font-size:23px;font-weight:700;margin-top:6px;font-variant-numeric:tabular-nums;}
+  .metric .bar{height:5px;border-radius:3px;background:#1e2634;margin-top:10px;overflow:hidden;}
+  .metric .bar i{display:block;height:100%;border-radius:3px;
+    background:linear-gradient(90deg,#4d9fff,#7c5cff);width:0;transition:width .9s cubic-bezier(.22,1,.36,1);}
+
+  .diff-card{margin-top:16px;background:var(--panel);border:1px solid var(--border);border-radius:14px;overflow:hidden;}
+  .diff-head{
+    display:flex;align-items:center;gap:14px;padding:11px 16px;
+    border-bottom:1px solid var(--border);background:var(--panel2);
+    font-size:12.5px;color:var(--muted);flex-wrap:wrap;
+  }
+  .legend{display:flex;align-items:center;gap:6px;}
+  .legend i{width:11px;height:11px;border-radius:3px;display:inline-block;}
+  .lg-eq{background:#1f6f3a;}
+  .lg-del{background:#7a2620;}
+  .lg-ins{background:#1f4f7a;}
+  .diff-body{max-height:520px;overflow:auto;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;}
+  .diff-body::-webkit-scrollbar{width:10px;height:10px;}
+  .diff-body::-webkit-scrollbar-thumb{background:#2a3342;border-radius:6px;}
+  .diff-row{display:grid;grid-template-columns:1fr 1fr;}
+  .diff-cell{display:flex;gap:10px;padding:1px 12px;white-space:pre;overflow:hidden;border-bottom:1px solid #161b23;}
+  .diff-cell .ln{color:#4a5568;min-width:34px;text-align:right;flex:none;user-select:none;font-size:11.5px;line-height:1.8;}
+  .diff-cell .tx{flex:1;overflow:hidden;text-overflow:ellipsis;line-height:1.8;}
+  .diff-cell.eq{background:rgba(46,160,67,.07);}
+  .diff-cell.del{background:rgba(248,81,73,.10);color:#ffb3ae;}
+  .diff-cell.ins{background:rgba(77,159,255,.10);color:#a8d4ff;}
+  .diff-cell.empty{background:rgba(255,255,255,.012);}
+  .diff-cell.left{border-right:1px solid var(--border);}
+
+  .diff-more{padding:10px 16px;font-size:12.5px;color:var(--muted);text-align:center;}
+
+  .toast{
+    position:fixed;left:50%;bottom:30px;transform:translate(-50%,20px);
+    background:#1c2330;border:1px solid var(--border);color:var(--text);
+    padding:10px 20px;border-radius:10px;font-size:13px;opacity:0;
+    transition:.25s;pointer-events:none;z-index:99;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0);}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">≈</div>
+      <div>
+        <h1>代码相似度检测</h1>
+        <p>支持任意语言 · 粘贴或上传文件 · 自动忽略注释与空白</p>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn" id="btnSwap">⇄ 交换</button>
+      <button class="btn" id="btnClear">清空</button>
+      <button class="btn primary" id="btnRun">开始检测</button>
+    </div>
+  </header>
+
+  <section class="editors">
+    <div class="editor-card" id="cardA">
+      <div class="editor-head">
+        <span class="dot a"></span>
+        <span class="label">代码 A</span>
+        <span class="meta" id="metaA">0 行 · 0 字符</span>
+        <button class="btn tiny" data-upload="A">上传</button>
+        <input type="file" id="fileA" hidden>
+      </div>
+      <textarea id="codeA" spellcheck="false" placeholder="在此粘贴代码 A ……&#10;&#10;也可以把文件直接拖进来"></textarea>
+    </div>
+
+    <div class="editor-card" id="cardB">
+      <div class="editor-head">
+        <span class="dot b"></span>
+        <span class="label">代码 B</span>
+        <span class="meta" id="metaB">0 行 · 0 字符</span>
+        <button class="btn tiny" data-upload="B">上传</button>
+        <input type="file" id="fileB" hidden>
+      </div>
+      <textarea id="codeB" spellcheck="false" placeholder="在此粘贴代码 B ……&#10;&#10;也可以把文件直接拖进来"></textarea>
+    </div>
+  </section>
+
+  <div class="options">
+    <label class="opt"><input type="checkbox" id="optComment" checked> 忽略注释</label>
+    <label class="opt"><input type="checkbox" id="optSpace" checked> 忽略空白与缩进</label>
+    <label class="opt"><input type="checkbox" id="optIdent"> 归一化标识符（检测重命名抄袭）</label>
+  </div>
+
+  <!-- 初始就加上 show，让提示框可见 -->
+  <section class="result show" id="result">
+    <div class="hint" id="hint">请在两份代码框中填入内容后点击「开始检测」</div>
+
+    <div id="content" style="display:none">
+      <div class="score-wrap">
+        <div class="score-ring">
+          <svg viewBox="0 0 120 120">
+            <defs>
+              <linearGradient id="grad" x1="0" y1="0" x2="1" y2="1">
+                <stop id="gs1" offset="0%" stop-color="#4d9fff"/>
+                <stop id="gs2" offset="100%" stop-color="#7c5cff"/>
+              </linearGradient>
+            </defs>
+            <circle class="ring-bg" cx="60" cy="60" r="52"/>
+            <circle class="ring-fg" id="ringFg" cx="60" cy="60" r="52"/>
+          </svg>
+          <div class="score-num"><span id="scoreVal">0</span><small>%</small></div>
+        </div>
+        <div class="score-info">
+          <h2 id="verdict">—</h2>
+          <p id="verdictDesc">—</p>
+          <span class="tag" id="statTag">—</span>
+        </div>
+      </div>
+
+      <div class="metrics">
+        <div class="metric">
+          <div class="k">词元序列相似度（3-gram Dice）</div>
+          <div class="v" id="mToken">—</div>
+          <div class="bar"><i id="bToken"></i></div>
+        </div>
+        <div class="metric">
+          <div class="k">行结构相似度（行 3-gram Dice）</div>
+          <div class="v" id="mLine">—</div>
+          <div class="bar"><i id="bLine"></i></div>
+        </div>
+        <div class="metric">
+          <div class="k">词元 Jaccard 系数</div>
+          <div class="v" id="mJac">—</div>
+          <div class="bar"><i id="bJac"></i></div>
+        </div>
+        <div class="metric">
+          <div class="k">完全匹配行数</div>
+          <div class="v" id="mEq">—</div>
+          <div class="bar"><i id="bEq"></i></div>
+        </div>
+      </div>
+
+      <div class="diff-card">
+        <div class="diff-head">
+          <span class="legend"><i class="lg-eq"></i>相同</span>
+          <span class="legend"><i class="lg-del"></i>仅 A 有</span>
+          <span class="legend"><i class="lg-ins"></i>仅 B 有</span>
+          <span style="margin-left:auto" id="diffStat"></span>
+        </div>
+        <div class="diff-body" id="diffBody"></div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  'use strict';
+
+  const KEYWORDS = new Set((
+    'if else for while do switch case default break continue return ' +
+    'function def class import from export const let var int float double char void ' +
+    'public private protected static final new this self try catch except finally throw raise ' +
+    'with as in is not and or lambda yield async await struct enum typedef namespace using template typename ' +
+    'true false null none nil print println include define sizeof typeof instanceof extends implements interface ' +
+    'abstract package func fn mut impl trait pub use mod match where type end then begin elif pass del global ' +
+    'nonlocal assert goto extern register volatile unsigned signed long short bool boolean string dict list tuple ' +
+    'range len'
+  ).split(/\s+/));
+
+  const TOKEN_RE = new RegExp(
+    '0[xX][0-9a-fA-F]+' +
+    '|\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?' +
+    '|"(?:\\\\.|[^"\\\\\\n])*"' +
+    "|'(?:\\\\.|[^'\\\\\\n])*'" +
+    '|`(?:\\\\.|[^`\\\\])*`' +
+    '|[A-Za-z_$][A-Za-z0-9_$]*' +
+    '|[+\\-*/%&|^~!<>=?:]+' +
+    '|[{}()\\[\\];,.]' +
+    '|\\S',
+    'g'
+  );
+
+  const $ = id => document.getElementById(id);
+  const els = {
+    A: $('codeA'), B: $('codeB'),
+    metaA: $('metaA'), metaB: $('metaB'),
+    cardA: $('cardA'), cardB: $('cardB'),
+    fileA: $('fileA'), fileB: $('fileB'),
+    result: $('result'), hint: $('hint'), content: $('content')
+  };
+
+  function toast(msg){
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => t.classList.remove('show'), 1800);
+  }
+
+  function isHashCommentLang(code){
+    if (/#\s*(include|define|ifdef|ifndef|endif|pragma|undef|elif|error|line)\b/.test(code)) return false;
+    if (/^#!.*\b(python|ruby|bash|sh|perl|node)\b/.test(code)) return true;
+    return /(^|\n)\s*(def\s+[A-Za-z_]\w*\s*\(|class\s+[A-Za-z_]\w*\s*[\(:]|from\s+[\w.]+\s+import\s|import\s+[A-Za-z_][\w.]*\s*($|\n)|elif\s|except\s)/.test(code);
+  }
+
+  function stripComments(code, hashMode){
+    let out = '';
+    let i = 0;
+    const n = code.length;
+
+    while (i < n){
+      const c = code[i];
+      const d = code[i + 1];
+
+      // HTML 注释 <!-- -->
+      if (c === '<' && code.substr(i, 4) === '<!--'){
+        i += 4;
+        while (i < n && code.substr(i, 3) !== '-->') i++;
+        i = Math.min(i + 3, n);
+        out += ' ';
+        continue;
+      }
+      // 行注释 //
+      if (c === '/' && d === '/'){
+        while (i < n && code[i] !== '\n') i++;
+        continue;
+      }
+      // 块注释 /* */
+      if (c === '/' && d === '*'){
+        i += 2;
+        while (i < n && !(code[i] === '*' && code[i + 1] === '/')) i++;
+        i = Math.min(i + 2, n);
+        out += ' ';
+        continue;
+      }
+      // 三引号字符串
+      if ((c === '"' && code[i+1] === '"' && code[i+2] === '"') ||
+          (c === "'" && code[i+1] === "'" && code[i+2] === "'")){
+        const q3 = c + c + c;
+        out += q3;
+        i += 3;
+        while (i < n && code.substr(i, 3) !== q3){
+          out += code[i];
+          i++;
+        }
+        if (i < n){ out += q3; i += 3; }
+        continue;
+      }
+      // 普通字符串
+      if (c === '"' || c === "'" || c === '`'){
+        const q = c;
+        out += c;
+        i++;
+        while (i < n){
+          if (code[i] === '\\'){
+            out += code[i] + (code[i + 1] || '');
+            i += 2;
+            continue;
+          }
+          out += code[i];
+          if (code[i] === q){ i++; break; }
+          i++;
+        }
+        continue;
+      }
+      // # 注释
+      if (hashMode && c === '#'){
+        while (i < n && code[i] !== '\n') i++;
+        continue;
+      }
+
+      out += c;
+      i++;
+    }
+    return out;
+  }
+
+  function tokenize(src, opts){
+    const out = [];
+    TOKEN_RE.lastIndex = 0;
+    let m;
+    while ((m = TOKEN_RE.exec(src)) !== null){
+      const t = m[0];
+      const c = t[0];
+
+      if (c >= '0' && c <= '9'){ out.push('0'); continue; }
+      if (c === '"' || c === "'" || c === '`'){ out.push('""'); continue; }
+
+      if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c === '_' || c === '$'){
+        const lw = t.toLowerCase();
+        if (KEYWORDS.has(lw)) out.push(lw);
+        else out.push(opts.normalizeIdents ? 'ID' : lw);
+        continue;
+      }
+
+      out.push(t);
+    }
+    return out;
+  }
+
+  function normalizeLine(line, opts){
+    let s = line;
+    if (opts.ignoreWhitespace !== false) s = s.replace(/\s+/g, ' ').trim();
+    if (opts.normalizeIdents){
+      s = s.replace(/[A-Za-z_$][A-Za-z0-9_$]*/g, w => {
+        const lw = w.toLowerCase();
+        return KEYWORDS.has(lw) ? lw : 'ID';
+      });
+    } else {
+      s = s.toLowerCase();
+    }
+    return s;
+  }
+
+  function prepare(code, opts){
+    const hashMode = isHashCommentLang(code);
+    const stripped = opts.ignoreComments ? stripComments(code, hashMode) : code;
+
+    const lines = [];
+    for (const raw of stripped.split(/\r?\n/)){
+      if (raw.trim() === '') continue;
+      lines.push({
+        raw: raw.replace(/\s+$/, ''),
+        norm: normalizeLine(raw, opts)
+      });
+    }
+
+    return { lines, tokens: tokenize(stripped, opts) };
+  }
+
+  function hashStr(s){
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < s.length; i++){
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h >>> 0;
+  }
+
+  function shingleSet(arr, k){
+    const set = new Set();
+    const n = arr.length;
+    if (n === 0) return set;
+
+    if (n < k){
+      set.add(hashStr(arr.join('\u0001')));
+      return set;
+    }
+
+    const hs = new Uint32Array(n);
+    for (let i = 0; i < n; i++) hs[i] = hashStr(arr[i]);
+
+    const M = 1000003;
+    for (let i = 0; i + k <= n; i++){
+      let h = 0;
+      for (let j = 0; j < k; j++){
+        h = (Math.imul(h, M) ^ hs[i + j]) >>> 0;
+      }
+      set.add(h);
+    }
+    return set;
+  }
+
+  function dice(a, b){
+    if (a.size === 0 || b.size === 0) return 0;
+    let inter = 0;
+    const [s, l] = a.size <= b.size ? [a, b] : [b, a];
+    for (const v of s) if (l.has(v)) inter++;
+    return (2 * inter) / (a.size + b.size);
+  }
+
+  function jaccard(a, b){
+    if (a.size === 0 && b.size === 0) return 0;
+    let inter = 0;
+    const [s, l] = a.size <= b.size ? [a, b] : [b, a];
+    for (const v of s) if (l.has(v)) inter++;
+    return inter / (a.size + b.size - inter);
+  }
+
+  function lcsOps(a, b){
+    const m = a.length, n = b.length;
+    const W = n + 1;
+    const dp = new Int32Array((m + 1) * W);
+
+    for (let i = 1; i <= m; i++){
+      const base = i * W, prev = (i - 1) * W;
+      const ai = a[i - 1];
+      for (let j = 1; j <= n; j++){
+        if (ai === b[j - 1]) dp[base + j] = dp[prev + j - 1] + 1;
+        else {
+          const up = dp[prev + j], left = dp[base + j - 1];
+          dp[base + j] = up > left ? up : left;
+        }
+      }
+    }
+
+    const ops = [];
+    let i = m, j = n;
+    while (i > 0 && j > 0){
+      if (a[i - 1] === b[j - 1]){ ops.push({ t:'=', a:i - 1, b:j - 1 }); i--; j--; }
+      else if (dp[(i - 1) * W + j] >= dp[i * W + j - 1]){ ops.push({ t:'-', a:i - 1 }); i--; }
+      else { ops.push({ t:'+', b:j - 1 }); j--; }
+    }
+    while (i > 0) ops.push({ t:'-', a: --i });
+    while (j > 0) ops.push({ t:'+', b: --j });
+
+    ops.reverse();
+    return ops;
+  }
+
+  function makeCell(text, cls, lineNo){
+    const d = document.createElement('div');
+    d.className = 'diff-cell ' + cls;
+    const ln = document.createElement('span');
+    ln.className = 'ln';
+    ln.textContent = lineNo;
+    const tx = document.createElement('span');
+    tx.className = 'tx';
+    tx.textContent = text;
+    d.append(ln, tx);
+    return d;
+  }
+
+  function renderDiff(linesA, linesB, bodyEl, statEl){
+    bodyEl.innerHTML = '';
+
+    const MAX_ROWS = 1500;
+    const MAX_CELLS = 3500000;
+
+    if (linesA.length > MAX_ROWS || linesB.length > MAX_ROWS ||
+        linesA.length * linesB.length > MAX_CELLS){
+      statEl.textContent = '';
+      const d = document.createElement('div');
+      d.className = 'diff-more';
+      d.textContent = '代码规模过大，已跳过逐行差异对比（相似度结果仍然有效）';
+      bodyEl.appendChild(d);
+      return { equal: 0 };
+    }
+
+    const ops = lcsOps(linesA.map(x => x.norm), linesB.map(x => x.norm));
+    const frag = document.createDocumentFragment();
+    let equal = 0;
+
+    for (const op of ops){
+      const row = document.createElement('div');
+      row.className = 'diff-row';
+
+      if (op.t === '='){
+        equal++;
+        row.appendChild(makeCell(linesA[op.a].raw, 'left eq', op.a + 1));
+        row.appendChild(makeCell(linesB[op.b].raw, 'right eq', op.b + 1));
+      } else if (op.t === '-'){
+        row.appendChild(makeCell(linesA[op.a].raw, 'left del', op.a + 1));
+        row.appendChild(makeCell('', 'right empty', ''));
+      } else {
+        row.appendChild(makeCell('', 'left empty', ''));
+        row.appendChild(makeCell(linesB[op.b].raw, 'right ins', op.b + 1));
+      }
+      frag.appendChild(row);
+    }
+
+    bodyEl.appendChild(frag);
+    statEl.textContent = `共 ${ops.length} 行对比 · ${equal} 行完全相同`;
+    return { equal };
+  }
+
+  const RING_R = 52;
+  const RING_C = 2 * Math.PI * RING_R;
+
+  function scoreColor(s){
+    if (s >= 0.80) return ['#2ea043', '#3fb950'];
+    if (s >= 0.50) return ['#d29922', '#e3b341'];
+    return ['#f85149', '#ff7b72'];
+  }
+
+  function verdictOf(s){
+    if (s >= 0.95) return ['几乎完全相同', '两份代码在词法与结构层面高度一致，极有可能是同一份代码（或仅有极小改动）。'];
+    if (s >= 0.80) return ['高度相似', '存在明显的复制 / 改写痕迹，建议进一步逐行人工核对。'];
+    if (s >= 0.55) return ['中度相似', '部分代码片段相近，可能共享了公共逻辑，或经过了较多改写。'];
+    if (s >= 0.30) return ['低度相似', '仅有少量写法相近，大概率是独立编写。'];
+    return ['差异较大', '两份代码基本不相关。'];
+  }
+
+  function pct(v){ return (v * 100).toFixed(1) + '%'; }
+
+  function renderResult(res){
+    // 关键修复：显示外层结果容器
+    els.result.classList.add('show');
+    els.hint.style.display = 'none';
+    els.content.style.display = 'block';
+
+    const s = res.score;
+    const [t1, t2] = scoreColor(s);
+    $('gs1').setAttribute('stop-color', t1);
+    $('gs2').setAttribute('stop-color', t2);
+
+    const ring = $('ringFg');
+    ring.style.strokeDasharray = RING_C;
+    ring.style.strokeDashoffset = RING_C;
+    requestAnimationFrame(() => {
+      ring.style.strokeDashoffset = RING_C * (1 - s);
+    });
+
+    $('scoreVal').textContent = (s * 100).toFixed(0);
+
+    const [vTitle, vDesc] = verdictOf(s);
+    $('verdict').textContent = vTitle;
+    $('verdictDesc').textContent = vDesc;
+    $('statTag').textContent =
+      `A: ${res.linesA} 行 / ${res.tokA} 词元　·　B: ${res.linesB} 行 / ${res.tokB} 词元　·　耗时 ${res.cost}ms`;
+
+    $('mToken').textContent = pct(res.tokenDice);
+    $('bToken').style.width = (res.tokenDice * 100) + '%';
+
+    $('mLine').textContent = pct(res.lineDice);
+    $('bLine').style.width = (res.lineDice * 100) + '%';
+
+    $('mJac').textContent = pct(res.tokenJac);
+    $('bJac').style.width = (res.tokenJac * 100) + '%';
+
+    $('mEq').textContent = res.equalLines + ' / ' + res.totalLines;
+    $('bEq').style.width = res.totalLines ? (res.equalLines / res.totalLines * 100) + '%' : '0%';
+
+    renderDiff(res.prepA.lines, res.prepB.lines, $('diffBody'), $('diffStat'));
+  }
+
+  function compute(){
+    try {
+      const codeA = els.A.value;
+      const codeB = els.B.value;
+
+      if (!codeA.trim() || !codeB.trim()){
+        els.result.classList.add('show');
+        els.content.style.display = 'none';
+        els.hint.style.display = 'block';
+        els.hint.textContent = '请在两份代码框中填入内容后再开始检测';
+        toast('请先填入两份代码');
+        return;
+      }
+
+      const opts = {
+        ignoreComments: $('optComment').checked,
+        ignoreWhitespace: $('optSpace').checked,
+        normalizeIdents: $('optIdent').checked
+      };
+
+      const t0 = performance.now();
+
+      const prepA = prepare(codeA, opts);
+      const prepB = prepare(codeB, opts);
+
+      const tokA = prepA.tokens;
+      const tokB = prepB.tokens;
+
+      const setTokA = shingleSet(tokA, 3);
+      const setTokB = shingleSet(tokB, 3);
+      const tokenDice = dice(setTokA, setTokB);
+      const tokenJac  = jaccard(setTokA, setTokB);
+
+      const normLinesA = prepA.lines.map(x => x.norm);
+      const normLinesB = prepB.lines.map(x => x.norm);
+      const k = Math.min(3, Math.max(1, Math.min(normLinesA.length, normLinesB.length)));
+      const setLineA = shingleSet(normLinesA, k);
+      const setLineB = shingleSet(normLinesB, k);
+      const lineDice = dice(setLineA, setLineB);
+
+      const score = 0.6 * tokenDice + 0.4 * lineDice;
+      const cost = Math.round(performance.now() - t0);
+
+      let equalLines = 0;
+      const totalLines = Math.max(prepA.lines.length, prepB.lines.length);
+      if (prepA.lines.length <= 1500 && prepB.lines.length <= 1500 &&
+          prepA.lines.length * prepB.lines.length <= 3500000){
+        const ops = lcsOps(normLinesA, normLinesB);
+        equalLines = ops.filter(o => o.t === '=').length;
+      }
+
+      renderResult({
+        score, tokenDice, tokenJac, lineDice,
+        equalLines, totalLines,
+        linesA: prepA.lines.length, linesB: prepB.lines.length,
+        tokA: tokA.length, tokB: tokB.length,
+        prepA, prepB, cost
+      });
+
+      // 滚动到结果区方便查看
+      els.result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (err){
+      console.error(err);
+      toast('计算失败：' + (err && err.message ? err.message : err));
+    }
+  }
+
+  let debounceTimer = null;
+  function scheduleCompute(){
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      if (els.A.value.trim() && els.B.value.trim()) compute();
+    }, 550);
+  }
+
+  function updateMeta(ta, metaEl){
+    const val = ta.value;
+    const lines = val === '' ? 0 : val.split(/\r?\n/).length;
+    metaEl.textContent = `${lines} 行 · ${val.length} 字符`;
+  }
+
+  [['A', els.A, els.metaA], ['B', els.B, els.metaB]].forEach(([, ta, meta]) => {
+    ta.addEventListener('input', () => {
+      updateMeta(ta, meta);
+      scheduleCompute();
+    });
+  });
+
+  document.querySelectorAll('[data-upload]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const which = btn.getAttribute('data-upload');
+      (which === 'A' ? els.fileA : els.fileB).click();
+    });
+  });
+
+  function readFileInto(file, ta, meta){
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024){
+      toast('文件过大（>2MB），可能影响性能');
+    }
+    const reader = new FileReader();
+    reader.onload = e => {
+      ta.value = e.target.result;
+      updateMeta(ta, meta);
+      toast(`已载入：${file.name}`);
+      scheduleCompute();
+    };
+    reader.onerror = () => toast('读取文件失败');
+    reader.readAsText(file, 'utf-8');
+  }
+
+  els.fileA.addEventListener('change', e => {
+    readFileInto(e.target.files[0], els.A, els.metaA);
+    e.target.value = '';
+  });
+  els.fileB.addEventListener('change', e => {
+    readFileInto(e.target.files[0], els.B, els.metaB);
+    e.target.value = '';
+  });
+
+  function bindDrop(card, ta, meta){
+    ['dragenter', 'dragover'].forEach(ev => {
+      card.addEventListener(ev, e => {
+        e.preventDefault();
+        e.stopPropagation();
+        card.classList.add('drag');
+      });
+    });
+    ['dragleave', 'drop'].forEach(ev => {
+      card.addEventListener(ev, e => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (ev === 'dragleave' && card.contains(e.relatedTarget)) return;
+        card.classList.remove('drag');
+      });
+    });
+    card.addEventListener('drop', e => {
+      const f = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) readFileInto(f, ta, meta);
+    });
+  }
+  bindDrop(els.cardA, els.A, els.metaA);
+  bindDrop(els.cardB, els.B, els.metaB);
+
+  $('btnSwap').addEventListener('click', () => {
+    const tmp = els.A.value;
+    els.A.value = els.B.value;
+    els.B.value = tmp;
+    updateMeta(els.A, els.metaA);
+    updateMeta(els.B, els.metaB);
+    toast('已交换 A / B');
+    scheduleCompute();
+  });
+
+  $('btnClear').addEventListener('click', () => {
+    els.A.value = '';
+    els.B.value = '';
+    updateMeta(els.A, els.metaA);
+    updateMeta(els.B, els.metaB);
+    els.content.style.display = 'none';
+    els.hint.style.display = 'block';
+    els.hint.textContent = '请在两份代码框中填入内容后点击「开始检测」';
+    els.result.classList.add('show');
+    toast('已清空');
+  });
+
+  $('btnRun').addEventListener('click', () => {
+    clearTimeout(debounceTimer);
+    compute();
+  });
+
+  ['optComment', 'optSpace', 'optIdent'].forEach(id => {
+    $(id).addEventListener('change', () => {
+      if (els.A.value.trim() && els.B.value.trim()) compute();
+    });
+  });
+
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter'){
+      e.preventDefault();
+      compute();
+    }
+  });
+
+  [els.A, els.B].forEach(ta => {
+    ta.addEventListener('keydown', e => {
+      if (e.key === 'Tab'){
+        e.preventDefault();
+        const s = ta.selectionStart, en = ta.selectionEnd;
+        ta.value = ta.value.slice(0, s) + '  ' + ta.value.slice(en);
+        ta.selectionStart = ta.selectionEnd = s + 2;
+      }
+    });
+  });
+
+  updateMeta(els.A, els.metaA);
+  updateMeta(els.B, els.metaB);
+
+})();
+</script>
+</body>
+</html>
